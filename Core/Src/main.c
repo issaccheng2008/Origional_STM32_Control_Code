@@ -35,6 +35,7 @@
 #include <usbd_cdc_if.h>
 #include "imu.h"
 #include "protocol.h"
+#include "jetson_robot_bridge.h"
 #include "QRCode_State.h"
 #include "lcd_spi_154.h"
 /* USER CODE END Includes */
@@ -191,6 +192,7 @@ int main(void)
   MX_USART2_UART_Init();
   MX_SPI6_Init();
   /* USER CODE BEGIN 2 */
+  JetsonRobotBridge_Init();
   HAL_Delay(100);       // 电机上电延时
   HAL_GPIO_WritePin(GPIOA, GPIO_PIN_0, GPIO_PIN_RESET);
   imu_init(0x0F, 0xFD, &hfdcan3);
@@ -382,20 +384,8 @@ void Robot_State_Machine(void)
 
 void ROBOT_IDLE(void) 
 {
-  // USB接收Nano下发的正常电机控制指令，控制电机+询问imu数据
-  __disable_irq();
-  uint8_t usb_ready_copy = usb_ready; 
-  if (usb_ready) {
-    // 将接收到的数据复制到本地缓冲
-    memcpy(motor_control_buf_float, USB_RX_data, sizeof(motor_control_buf_float));
-    // 清除接收长度以准备下次接
-    usb_ready = 0;
-  }
-  __enable_irq();
-  if (usb_ready_copy) {
-    motor_limitcontrol_float(motor_control_buf_float); 
-    usb_ready_copy = 0;
-  }
+  // 处理通过USB CDC收到并通过CRC校验的Nano关节目标。
+  JetsonRobotBridge_ProcessCommand();
 
   if (imu_data_ready == 0x00) {
       imu_request_accel();
@@ -406,14 +396,13 @@ void ROBOT_IDLE(void)
   else if (imu_data_ready== 0x03) {      
     imu_request_quat();
   }
-  // 汇�?�电机状态和IMU数据，USB上传给上位机Nano
+  // 汇总电机状态和IMU数据，使用与通信测试工程相同的帧协议上传Nano。
   __disable_irq();
   uint16_t motor_status_ready_copy = motor_status_ready; 
   uint8_t imu_data_ready_copy = imu_data_ready; 
-  memcpy(usb_tx_buffer, MotorIMU_Packet_t, sizeof(MotorIMU_Packet_t));
   __enable_irq();
   if (motor_status_ready_copy == 0x0FFF && imu_data_ready_copy == 0x07) { // 假设12个电机都就绪且IMU数据都就�????
-    if (USB_Send_MotorIMU_Packet_float(MotorIMU_Packet_float) == 0) { // USB发送成功
+    if (JetsonRobotBridge_SendState() == USBD_OK) { // USB发送成功
     __disable_irq();
     motor_status_ready = 0; // 重置计数
     imu_data_ready = 0;

@@ -54,6 +54,9 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     Core/Src/protocol.c
     Core/Src/lcd_fonts.c
     Core/Src/lcd_spi_154.c
+    Core/Src/jetson_protocol.c
+    Core/Src/jetson_usb_cdc.c
+    Core/Src/jetson_robot_bridge.c
 )
 
 # Add include paths
@@ -72,7 +75,7 @@ target_link_libraries(${CMAKE_PROJECT_NAME}
 
     # Add user defined libraries
 )
-# 开启sprintf浮点支持
+# 寮�鍚痵printf娴偣鏀寔
 target_link_options(${CMAKE_PROJECT_NAME} PRIVATE
     -u _printf_float
 )
